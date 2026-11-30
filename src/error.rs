@@ -155,10 +155,6 @@ pub enum MsalError {
     /// A URL could not be parsed.
     #[error("URL parse error: {0}")]
     UrlParse(#[from] url::ParseError),
-
-    /// A JWT operation failed.
-    #[error("JWT error: {0}")]
-    Jwt(#[from] jsonwebtoken::errors::Error),
 }
 
 /// A convenience type alias for `Result<T, MsalError>`.

@@ -83,16 +83,39 @@ fn base64_url_encode_sha256(input: &[u8]) -> String {
 /// Acquisition methods separately check direct endpoint/native provenance and
 /// flow-appropriate audience, issuer, time, nonce and account consistency.
 pub fn decode_jwt_payload(token: &str) -> Result<serde_json::Value> {
-    let parts: Vec<&str> = token.split('.').collect();
-    if parts.len() != 3 {
-        return Err(crate::error::MsalError::InvalidToken(
-            "JWT must have 3 parts".into(),
-        ));
+    let [_, payload, _] = jwt_segments(token)?;
+    serde_json::from_slice(&decode_jwt_segment(payload)?).map_err(Into::into)
+}
+
+/// Decode a JWT header (JOSE header) as a JSON object, without verification.
+pub(crate) fn decode_jwt_header(token: &str) -> Result<serde_json::Map<String, serde_json::Value>> {
+    let [header, _, _] = jwt_segments(token)?;
+    match serde_json::from_slice(&decode_jwt_segment(header)?) {
+        Ok(serde_json::Value::Object(header)) => Ok(header),
+        Ok(_) => Err(crate::error::MsalError::InvalidToken(
+            "JWT header must be a JSON object".into(),
+        )),
+        Err(e) => Err(crate::error::MsalError::InvalidToken(format!(
+            "invalid JWT header JSON: {e}"
+        ))),
     }
-    let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .decode(parts[1])
-        .map_err(|e| crate::error::MsalError::InvalidToken(format!("invalid JWT base64: {e}")))?;
-    serde_json::from_slice(&payload).map_err(Into::into)
+}
+
+/// Split a compact JWS into its header, payload and signature segments.
+pub(crate) fn jwt_segments(token: &str) -> Result<[&str; 3]> {
+    let mut parts = token.split('.');
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(header), Some(payload), Some(signature), None) => Ok([header, payload, signature]),
+        _ => Err(crate::error::MsalError::InvalidToken(
+            "JWT must have 3 parts".into(),
+        )),
+    }
+}
+
+fn decode_jwt_segment(segment: &str) -> Result<Vec<u8>> {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(segment)
+        .map_err(|e| crate::error::MsalError::InvalidToken(format!("invalid JWT base64: {e}")))
 }
 
 #[cfg(test)]
