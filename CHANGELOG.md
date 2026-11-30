@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** removed the `jsonwebtoken` dependency (and, transitively,
+  `ring`) and the `MsalError::Jwt` variant. Endpoint ID-token header checks use
+  a minimal local decoder (three segments, base64url JSON-object header,
+  `alg` = `RS256`, non-empty signature); malformed headers now return
+  `MsalError::InvalidToken`. Valid tokens are handled as before; no signature
+  verification was performed before or after.
 - WAM exposes client/provider/authority-bound account-association snapshots for
   the consumer's existing protected store. Cloned broker handles share mappings;
   exact client/complete-identity lookup supports restored cold selection.

@@ -241,12 +241,10 @@ pub(crate) fn validate_endpoint_id_token(
 ) -> crate::error::Result<(serde_json::Value, String)> {
     use crate::authority::AuthorityType;
     use crate::error::MsalError;
-    let header = jsonwebtoken::decode_header(token)?;
-    if header.alg != jsonwebtoken::Algorithm::RS256
-        || token
-            .rsplit('.')
-            .next()
-            .map_or(true, |signature| signature.is_empty())
+    let [_, _, signature] = crate::crypto::jwt_segments(token)?;
+    let header = crate::crypto::decode_jwt_header(token)?;
+    if header.get("alg").and_then(serde_json::Value::as_str) != Some("RS256")
+        || signature.is_empty()
     {
         return Err(MsalError::InvalidToken(
             "expected an RS256-signed ID token".into(),
@@ -386,6 +384,46 @@ mod tests {
         let authority = crate::authority::Authority::from_url_no_discovery(authority)?;
         validate_endpoint_id_token(&token(claims), &authority, "client", None)
             .map(|(_, tenant)| tenant)
+    }
+
+    #[test]
+    fn id_token_header_is_strictly_validated() {
+        let authority = crate::authority::Authority::from_url_no_discovery(
+            "https://login.microsoftonline.com/common",
+        )
+        .unwrap();
+        let payload = URL_SAFE_NO_PAD.encode(
+            claims(&format!("https://login.microsoftonline.com/{TENANT}/v2.0")).to_string(),
+        );
+        let with_header =
+            |header: &str, sig: &str| format!("{}.{payload}.{sig}", URL_SAFE_NO_PAD.encode(header));
+        let validate = |token: &str| validate_endpoint_id_token(token, &authority, "client", None);
+        let rejects = |token: &str| {
+            assert!(
+                matches!(
+                    validate(token),
+                    Err(crate::error::MsalError::InvalidToken(_))
+                ),
+                "{token}"
+            )
+        };
+
+        assert!(validate(&with_header(r#"{"alg":"RS256","typ":"JWT"}"#, "sig")).is_ok());
+        rejects(&format!("!!!.{payload}.sig"));
+        rejects(&with_header("not json", "sig"));
+        rejects(&with_header(r#"["alg","RS256"]"#, "sig"));
+        rejects(&with_header(r#""RS256""#, "sig"));
+        rejects(&with_header(r#"{"alg":"none"}"#, "sig"));
+        rejects(&with_header(r#"{"alg":"HS256"}"#, "sig"));
+        rejects(&with_header(r#"{"alg":"rs256"}"#, "sig"));
+        rejects(&with_header(r#"{"alg":256}"#, "sig"));
+        rejects(&with_header(r#"{"typ":"JWT"}"#, "sig"));
+        rejects(&with_header(r#"{"alg":"RS256"}"#, ""));
+        let header = URL_SAFE_NO_PAD.encode(r#"{"alg":"RS256"}"#);
+        rejects(&format!("{header}.{payload}"));
+        rejects(&format!("{header}.{payload}.sig.extra"));
+        rejects(&format!("{header}.{payload}.sig."));
+        rejects("");
     }
 
     #[test]

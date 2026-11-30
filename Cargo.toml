@@ -27,7 +27,6 @@ broker-macos = [
 [dependencies]
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
-jsonwebtoken = "9"
 rand = "0.8"
 reqwest = { version = "0.12", features = ["json"] }
 serde = { version = "1", features = ["derive"] }

@@ -289,8 +289,9 @@ always perform local ID-token signature validation was overstated:
 [Microsoft documents ID-token validation for confidential clients](https://learn.microsoft.com/en-us/entra/identity-platform/id-tokens#validate-tokens),
 and [OIDC Core 3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)
 permits direct token-endpoint TLS provenance in the code flow. This port uses
-that direct-response boundary and the maintained `jsonwebtoken` parser; it does
-not add mandatory public-client JWKS calls. It is **not** a complete
+that direct-response boundary with a minimal local JOSE-header check (exactly
+three segments, `alg` must be `RS256`, non-empty signature segment); it does
+not verify signatures and does not add mandatory public-client JWKS calls. It is **not** a complete
 confidential-client relying-party JWT validator: applications receiving tokens
 outside this direct endpoint/broker boundary must use a maintained OIDC/JWT
 validator with appropriate signature, issuer, audience, nonce and flow checks.
